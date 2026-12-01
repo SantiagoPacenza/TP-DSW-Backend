@@ -42,9 +42,8 @@ Una entidad es una clase que representa un tipo de dato persistente del dominio.
 
 ## 4. Diagrama entidad-relación
 
-[DER](./evidencias/DER-GIMNASIO.png)
+![DER](./evidencias/DER-GIMNASIO.png)
 
-> Mermaid representa de forma visual las relaciones de dominio. La inscripción tiene PK compuesta (`cliente`, `clase`, `fechaInscripcion`) y Pago tiene PK compuesta (`membresia`, `idPago`); la relación Solicitud–Rutina es uno a cero/uno según la solicitud pueda todavía no tener rutina, con FK obligatoria y única en Rutina. Ver las entidades para reglas exactas.
 
 ## 5. Entidad base
 

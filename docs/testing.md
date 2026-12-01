@@ -34,9 +34,4 @@ npm run test:watch  # ejecuta Vitest en modo interactivo/watch
 Vitest muestra el total de archivos de pruebas ejecutados y el resultado de cada test. Un resultado exitoso indica que las assertions del conjunto ejecutado pasaron. Si falla, revisar la salida para identificar test, línea y error. No afirmar que se probó toda la aplicación: la suite presente se concentra en validaciones, roles, autenticación y acceso a rutas.
 
 ## 6. Evidencias de la entrega
-
-```markdown
- [Ejecución de tests Backend](./evidencias/backend-tests.png)
-```
-
-................
+![Ejecución de tests Backend](./evidencias/backend-tests.png)

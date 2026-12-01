@@ -1,222 +1,522 @@
 # API REST – Nexus Gym
 
 ## 1. Propósito y protocolo
+Nexus Gym cuenta con una API REST que permite al frontend comunicarse con el backend para consultar, crear, modificar y eliminar los recursos del sistema de gestión de gimnasio.
+La API utiliza **HTTP** como protocolo de comunicación, intercambia información en formato **JSON** y organiza sus operaciones mediante endpoints asociados a recursos.
+El backend está desarrollado con Node.js, Express y TypeScript, y utiliza MySQL como base de datos persistente, gestionada mediante MikroORM.
+La API utiliza el prefijo `/api` para las rutas de los recursos.
+En el entorno local, el backend se ejecuta en:
 
-La API permite que la aplicación Frontend solicite y modifique recursos del gimnasio. Usa HTTP, endpoints organizados por recurso, JSON y códigos de estado. El prefijo general es `/api`. Localmente el servidor usa `http://localhost:3000`.
+`http://localhost:3000`
 
-## 2. Autenticación
+Los endpoints se utilizan para realizar operaciones como:
 
-En rutas que exigen autenticación, enviar el header:
+- Registrar e iniciar sesión usuarios.
+- Gestionar usuarios, disciplinas y planes.
+- Administrar membresías y pagos.
+- Gestionar clases e inscripciones.
+- Crear y administrar solicitudes de rutinas personalizadas.
+- Crear, asignar y consultar rutinas.
+- Gestionar ejercicios, categorías y ejercicios asociados a rutinas.
+
+## 2. Autenticación y autorización
+
+La API utiliza autenticación mediante **JSON Web Token (JWT)**.
+
+Cuando un usuario inicia sesión correctamente, el backend genera un token que permite identificarlo en las siguientes solicitudes.
+
+Las solicitudes a endpoints protegidos deben incluir el token en el encabezado HTTP `Authorization`, utilizando el esquema Bearer.
+
+Ejemplo:
 
 ```http
-Authorization: Bearer <token-jwt>
-Content-Type: application/json
+Authorization: Bearer <token>
 ```
 
-El token lo obtiene el usuario al iniciar sesión. Se verifica mediante JWT HS256. Un token ausente, con formato incorrecto o inválido/expirado devuelve 401; un usuario autenticado pero con rol no permitido devuelve 403.
+### 2.1. Autenticación
+
+El middleware de autenticación verifica que el token recibido sea válido, que su firma corresponda y que no haya expirado.
+
+Si el token no existe, es inválido o está vencido, la solicitud es rechazada.
+
+### 2.2. Autorización por roles
+
+El sistema contempla los siguientes roles:
+
+| Rol | Descripción |
+|---|---|
+| `admin` | Administra usuarios, planes, disciplinas y demás recursos del sistema. |
+| `cliente` | Consulta información disponible y realiza operaciones vinculadas a sus membresías, clases, solicitudes y rutinas. |
+| `entrenador` | Gestiona las rutinas de sus clientes y las operaciones correspondientes a su rol. |
+
+Además de verificar el rol, determinados controladores validan que el usuario tenga acceso al recurso solicitado, evitando que pueda operar sobre datos que no le corresponden.
+
+### 2.3. Respuestas de autenticación y autorización
+
+| Código HTTP | Descripción |
+|---|---|
+| `401 Unauthorized` | No se presentó un token válido o no se pudo autenticar al usuario. |
+| `403 Forbidden` | El usuario está autenticado, pero no cuenta con los permisos necesarios para realizar la operación. |
 
 ## 3. Convenciones de respuesta
 
-Los controladores suelen devolver objetos JSON. Las respuestas de creación utilizan 201 en módulos que lo implementan; operaciones exitosas pueden responder 200, y eliminaciones pueden devolver 204 sin cuerpo. Confirmar el response body específico en controller. Errores habituales: 400 validación, 401 autenticación, 403 autorización, 404 recurso no encontrado, 409 duplicado o conflicto de clave foránea, 500 error inesperado. El endpoint de health responde `{ "ok": true }`.
+Las respuestas de la API utilizan JSON para transmitir datos entre el frontend y el backend.
+
+Los códigos HTTP permiten identificar el resultado de cada operación.
+
+| Código HTTP | Significado |
+|---|---|
+| `200 OK` | Solicitud procesada correctamente. |
+| `201 Created` | Recurso creado correctamente. |
+| `204 No Content` | Operación completada sin contenido en la respuesta. |
+| `400 Bad Request` | Solicitud inválida o datos que no cumplen las validaciones. |
+| `401 Unauthorized` | Falta autenticación válida. |
+| `403 Forbidden` | Acceso no permitido para el usuario autenticado. |
+| `404 Not Found` | Recurso inexistente. |
+| `409 Conflict` | Conflicto con el estado actual del recurso o una restricción de integridad. |
+| `500 Internal Server Error` | Error interno del servidor. |
+
+El código de respuesta utilizado depende de la operación realizada y de las validaciones correspondientes.
+
+### 3.1. Health check
+
+El backend cuenta con un endpoint de verificación de funcionamiento:
+
+
+**Endpoint**
+
+`GET /health`
+
+**Autenticación:** No requiere token.
+
+Permite comprobar que el servidor se encuentra activo.
+
+Respuesta esperada:
+
+```json
+{
+  "ok": true
+}
+```
 
 ## 4. Mapa de endpoints
 
-Los guards de rol se leen de los routers reales. “Token” significa `verificarToken`. “Opcional” significa `verificarTokenOpcional`. Los permisos indicados son middleware; algunos controllers aplican además comprobaciones de propiedad/rol a nivel del recurso.
+Los endpoints se organizan según los módulos funcionales de la aplicación.
 
-### Salud
+### 4.1. Autenticación
 
-| Método | Ruta      | Auth    | Descripción                      |
-| ------ | --------- | ------- | -------------------------------- |
-| GET    | `/health` | Público | Estado del servidor: `{ok:true}` |
+| Método | Endpoint | Descripción | Acceso |
+|---|---|---|---|
+| POST | `/api/registro` | Registrar un usuario. | Público |
+| POST | `/api/login` | Iniciar sesión. | Público |
 
-### Autenticación
+### 4.2. Usuarios
 
-| Método | Ruta            | Auth    | Descripción                                          |
-| ------ | --------------- | ------- | ---------------------------------------------------- |
-| POST   | `/api/registro` | Público | Autoregistro de cliente; router fija rol cliente.    |
-| POST   | `/api/login`    | Público | Autenticación por email y contraseña; entrega token. |
+| Método | Endpoint | Descripción | Acceso |
+|---|---|---|---|
+| GET | `/api/usuarios` | Obtener listado de usuarios. | Administrador |
+| GET | `/api/usuarios/:id` | Obtener un usuario por ID. | Según autorización |
+| POST | `/api/usuarios` | Crear un usuario. | Administrador |
+| PUT | `/api/usuarios/:id` | Modificar un usuario. | Administrador |
+| PATCH | `/api/usuarios/:id` | Modificar parcialmente un usuario. | Administrador |
+| DELETE | `/api/usuarios/:id` | Eliminar un usuario. | Administrador |
 
-### Usuarios
+### 4.3. Disciplinas
 
-| Método | Ruta                            | Auth / rol               | Descripción                                                   |
-| ------ | ------------------------------- | ------------------------ | ------------------------------------------------------------- |
-| GET    | `/api/usuarios`                 | Token + admin/entrenador | Listar usuarios.                                              |
-| GET    | `/api/usuarios/:id`             | Token                    | Consultar usuario; controller aplica control correspondiente. |
-| POST   | `/api/usuarios`                 | Token + admin            | Crear usuario.                                                |
-| PUT    | `/api/usuarios/:id`             | Token                    | Editar usuario; rol no se puede cambiar.                      |
-| PATCH  | `/api/usuarios/:id`             | Token                    | Actualización parcial; rol no se puede cambiar.               |
-| PUT    | `/api/usuarios/:id/disciplinas` | Token + admin            | Actualizar disciplinas asignadas a entrenador.                |
-| DELETE | `/api/usuarios/:id`             | Token                    | Eliminar usuario; controller aplica reglas.                   |
+| Método | Endpoint | Descripción | Acceso |
+|---|---|---|---|
+| GET | `/api/disciplinas` | Obtener disciplinas. | Público |
+| GET | `/api/disciplinas/:id` | Obtener una disciplina. | Público |
+| POST | `/api/disciplinas` | Crear una disciplina. | Administrador |
+| PUT | `/api/disciplinas/:id` | Modificar una disciplina. | Administrador |
+| PATCH | `/api/disciplinas/:id` | Modificar parcialmente una disciplina. | Administrador |
+| DELETE | `/api/disciplinas/:id` | Eliminar una disciplina. | Administrador |
 
-### Disciplinas
+### 4.4. Planes
 
-| Método | Ruta                   | Auth / rol    | Descripción                         |
-| ------ | ---------------------- | ------------- | ----------------------------------- |
-| GET    | `/api/disciplinas`     | Público       | Listar disciplinas.                 |
-| GET    | `/api/disciplinas/:id` | Público       | Consultar disciplina.               |
-| POST   | `/api/disciplinas`     | Token + admin | Crear.                              |
-| PUT    | `/api/disciplinas/:id` | Token + admin | Reemplazo/edición según controller. |
-| PATCH  | `/api/disciplinas/:id` | Token + admin | Actualización parcial.              |
-| DELETE | `/api/disciplinas/:id` | Token + admin | Eliminar.                           |
+| Método | Endpoint | Descripción | Acceso |
+|---|---|---|---|
+| GET | `/api/planes` | Obtener planes disponibles. | Público o autenticación opcional |
+| GET | `/api/planes/:id` | Obtener un plan. | Según configuración |
+| POST | `/api/planes` | Crear un plan. | Administrador |
+| PUT | `/api/planes/:id` | Modificar un plan. | Administrador |
+| PATCH | `/api/planes/:id` | Modificar parcialmente un plan. | Administrador |
+| DELETE | `/api/planes/:id` | Eliminar un plan. | Administrador |
 
-### Planes
+### 4.5. Membresías
 
-| Método | Ruta              | Auth / rol     | Descripción                            |
-| ------ | ----------------- | -------------- | -------------------------------------- |
-| GET    | `/api/planes`     | Token opcional | Listar planes.                         |
-| GET    | `/api/planes/:id` | Token opcional | Consultar plan.                        |
-| POST   | `/api/planes`     | Token + admin  | Crear plan.                            |
-| PUT    | `/api/planes/:id` | Token + admin  | Actualizar plan.                       |
-| PATCH  | `/api/planes/:id` | Token + admin  | Actualización parcial.                 |
-| DELETE | `/api/planes/:id` | Token + admin  | Eliminar plan (reglas del controller). |
+| Método | Endpoint | Descripción | Acceso |
+|---|---|---|---|
+| GET | `/api/membresias` | Obtener membresías. | Según rol |
+| GET | `/api/membresias/:id` | Obtener una membresía. | Según autorización |
+| POST | `/api/membresias` | Crear una membresía. | Según rol |
+| PUT | `/api/membresias/:id` | Modificar una membresía. | Según rol |
+| PATCH | `/api/membresias/:id` | Modificar parcialmente una membresía. | Según rol |
+| DELETE | `/api/membresias/:id` | Eliminar una membresía. | Según rol |
 
-### Membresías
+### 4.6. Pagos
 
-| Método | Ruta                  | Auth / rol            | Descripción                                 |
-| ------ | --------------------- | --------------------- | ------------------------------------------- |
-| GET    | `/api/membresias`     | Token                 | Listar.                                     |
-| GET    | `/api/membresias/:id` | Token                 | Consultar.                                  |
-| POST   | `/api/membresias`     | Token + admin/cliente | Crear.                                      |
-| PUT    | `/api/membresias/:id` | Token + admin         | Actualizar.                                 |
-| PATCH  | `/api/membresias/:id` | Token + admin/cliente | Actualizar parcialmente; controller valida. |
-| DELETE | `/api/membresias/:id` | Token + admin         | Eliminar.                                   |
+| Método | Endpoint | Descripción | Acceso |
+|---|---|---|---|
+| GET | `/api/pagos` | Obtener pagos. | Según rol |
+| GET | `/api/pagos/:membresiaId/:idPago` | Obtener un pago de una membresía. | Según autorización |
+| POST | `/api/pagos` | Registrar un pago. | Según rol |
+| PUT | `/api/pagos/:membresiaId/:idPago` | Modificar un pago. | Según rol |
+| PATCH | `/api/pagos/:membresiaId/:idPago` | Modificar parcialmente un pago. | Según rol |
+| PATCH | `/api/pagos/:membresiaId/:idPago/confirmar` | Confirmar el pago. | Según rol |
+| DELETE | `/api/pagos/:membresiaId/:idPago` | Eliminar un pago. | Según rol |
 
-### Pagos
+El pago se encuentra vinculado a una membresía. La confirmación del pago registra la fecha correspondiente y contempla validaciones para evitar confirmar nuevamente un pago ya confirmado.
 
-| Método | Ruta                                        | Auth / rol            | Descripción                  |
-| ------ | ------------------------------------------- | --------------------- | ---------------------------- |
-| GET    | `/api/pagos`                                | Token                 | Listar.                      |
-| GET    | `/api/pagos/:membresiaId/:idPago`           | Token                 | Consultar pago de membresía. |
-| POST   | `/api/pagos`                                | Token + admin/cliente | Crear pago pendiente.        |
-| PUT    | `/api/pagos/:membresiaId/:idPago`           | Token + admin         | Actualizar.                  |
-| PATCH  | `/api/pagos/:membresiaId/:idPago`           | Token + admin         | Actualizar parcialmente.     |
-| PATCH  | `/api/pagos/:membresiaId/:idPago/confirmar` | Token + admin/cliente | Confirmar pago.              |
-| DELETE | `/api/pagos/:membresiaId/:idPago`           | Token + admin         | Eliminar.                    |
+### 4.7. Clases
 
-### Clases
+| Método | Endpoint | Descripción | Acceso |
+|---|---|---|---|
+| GET | `/api/clases` | Obtener clases disponibles. | Público |
+| GET | `/api/clases/:id` | Obtener una clase. | Según configuración |
+| POST | `/api/clases` | Crear una clase. | Administrador / entrenador |
+| PUT | `/api/clases/:id` | Modificar una clase. | Administrador / entrenador |
+| PATCH | `/api/clases/:id` | Modificar parcialmente una clase. | Administrador / entrenador |
+| DELETE | `/api/clases/:id` | Eliminar una clase. | Administrador / entrenador |
 
-| Método | Ruta              | Auth / rol               | Descripción                                        |
-| ------ | ----------------- | ------------------------ | -------------------------------------------------- |
-| GET    | `/api/clases`     | Público                  | Listar clases (controlador puede recibir filtros). |
-| GET    | `/api/clases/:id` | Público                  | Consultar clase.                                   |
-| POST   | `/api/clases`     | Token + admin/entrenador | Crear.                                             |
-| PUT    | `/api/clases/:id` | Token + admin/entrenador | Actualizar.                                        |
-| PATCH  | `/api/clases/:id` | Token + admin/entrenador | Actualización parcial.                             |
-| DELETE | `/api/clases/:id` | Token + admin/entrenador | Eliminar.                                          |
+Las clases pueden relacionarse con una disciplina, un entrenador, horarios y disponibilidad de cupos.
 
-### Inscripciones
+### 4.8. Inscripciones
 
-| Método | Ruta                                                       | Auth / rol            | Descripción                                         |
-| ------ | ---------------------------------------------------------- | --------------------- | --------------------------------------------------- |
-| GET    | `/api/inscripciones`                                       | Token                 | Listar (controller restringe/filtra según usuario). |
-| GET    | `/api/inscripciones/:clienteId/:claseId/:fechaInscripcion` | Token                 | Consultar inscripción por clave.                    |
-| POST   | `/api/inscripciones`                                       | Token + admin/cliente | Inscribirse.                                        |
-| PUT    | `/api/inscripciones/:clienteId/:claseId/:fechaInscripcion` | Token + admin         | Actualizar.                                         |
-| PATCH  | `/api/inscripciones/:clienteId/:claseId/:fechaInscripcion` | Token + admin         | Actualización parcial.                              |
-| DELETE | `/api/inscripciones/:clienteId/:claseId/:fechaInscripcion` | Token + admin/cliente | Cancelar/eliminar inscripción.                      |
+| Método | Endpoint | Descripción | Acceso |
+|---|---|---|---|
+| GET | `/api/inscripciones` | Obtener inscripciones. | Según rol |
+| GET | `/api/inscripciones/:id` | Obtener una inscripción. | Según autorización |
+| POST | `/api/inscripciones` | Inscribir un cliente a una clase. | Cliente / administrador |
+| PUT | `/api/inscripciones/:id` | Modificar una inscripción. | Según rol |
+| PATCH | `/api/inscripciones/:id` | Modificar parcialmente una inscripción. | Según rol |
+| DELETE | `/api/inscripciones/:id` | Eliminar una inscripción. | Según rol |
 
-### Solicitudes de rutina
+Las inscripciones contemplan validaciones relacionadas con la membresía del cliente, la disponibilidad de cupos y las condiciones de la clase.
 
-| Método | Ruta                                  | Auth / rol               | Descripción                                              |
-| ------ | ------------------------------------- | ------------------------ | -------------------------------------------------------- |
-| GET    | `/api/solicitudes`                    | Token + admin/entrenador | Listar solicitudes; controller puede filtrar estado.     |
-| GET    | `/api/solicitudes/cliente/:clienteId` | Token                    | Listar las de cliente (control de acceso en controller). |
-| GET    | `/api/solicitudes/:id`                | Token                    | Consultar solicitud (control de acceso en controller).   |
-| POST   | `/api/solicitudes`                    | Token + admin/cliente    | Crear solicitud.                                         |
-| PUT    | `/api/solicitudes/:id`                | Token + admin/entrenador | Actualizar/gestionar estado.                             |
-| PATCH  | `/api/solicitudes/:id`                | Token + admin/entrenador | Actualización parcial.                                   |
-| DELETE | `/api/solicitudes/:id`                | Token + admin/cliente    | Eliminar.                                                |
+### 4.9. Solicitudes de rutinas personalizadas
 
-### Rutinas
+| Método | Endpoint | Descripción | Acceso |
+|---|---|---|---|
+| GET | `/api/solicitudes` | Obtener solicitudes. | Administrador / entrenador |
+| GET | `/api/solicitudes/:id` | Obtener una solicitud. | Según autorización |
+| POST | `/api/solicitudes` | Crear una solicitud de rutina personalizada. | Cliente |
+| PUT | `/api/solicitudes/:id` | Modificar una solicitud. | Según rol |
+| PATCH | `/api/solicitudes/:id` | Modificar parcialmente una solicitud o estado. | Según rol |
+| DELETE | `/api/solicitudes/:id` | Eliminar una solicitud. | Según rol |
 
-| Método | Ruta               | Auth / rol               | Descripción                                    |
-| ------ | ------------------ | ------------------------ | ---------------------------------------------- |
-| GET    | `/api/rutinas`     | Token                    | Listar (controller controla alcance de datos). |
-| GET    | `/api/rutinas/:id` | Token                    | Consultar detalle.                             |
-| POST   | `/api/rutinas`     | Token + admin/entrenador | Crear y asociar a solicitud/entrenador.        |
-| PUT    | `/api/rutinas/:id` | Token + admin/entrenador | Actualizar.                                    |
-| PATCH  | `/api/rutinas/:id` | Token + admin/entrenador | Actualización parcial.                         |
-| DELETE | `/api/rutinas/:id` | Token + admin/entrenador | Eliminar.                                      |
+Las solicitudes permiten que el cliente informe datos relacionados con su condición física, objetivos y antecedentes, para que el entrenador pueda elaborar una rutina personalizada.
 
-### Categorías
+Los estados contemplados son:
 
-| Método | Ruta                  | Auth / rol               | Descripción            |
-| ------ | --------------------- | ------------------------ | ---------------------- |
-| GET    | `/api/categorias`     | Token                    | Listar.                |
-| GET    | `/api/categorias/:id` | Token                    | Consultar.             |
-| POST   | `/api/categorias`     | Token + admin/entrenador | Crear.                 |
-| PUT    | `/api/categorias/:id` | Token + admin/entrenador | Actualizar.            |
-| PATCH  | `/api/categorias/:id` | Token + admin/entrenador | Actualización parcial. |
-| DELETE | `/api/categorias/:id` | Token + admin/entrenador | Eliminar.              |
+- `pendiente`
+- `aprobada`
+- `rechazada`
 
-### Ejercicios
+### 4.10. Rutinas
 
-| Método | Ruta                  | Auth / rol               | Descripción            |
-| ------ | --------------------- | ------------------------ | ---------------------- |
-| GET    | `/api/ejercicios`     | Token                    | Listar.                |
-| GET    | `/api/ejercicios/:id` | Token                    | Consultar.             |
-| POST   | `/api/ejercicios`     | Token + admin/entrenador | Crear.                 |
-| PUT    | `/api/ejercicios/:id` | Token + admin/entrenador | Actualizar.            |
-| PATCH  | `/api/ejercicios/:id` | Token + admin/entrenador | Actualización parcial. |
-| DELETE | `/api/ejercicios/:id` | Token + admin/entrenador | Eliminar.              |
+| Método | Endpoint | Descripción | Acceso |
+|---|---|---|---|
+| GET | `/api/rutinas` | Obtener rutinas. | Según rol |
+| GET | `/api/rutinas/:id` | Obtener una rutina. | Según autorización |
+| POST | `/api/rutinas` | Crear una rutina. | Administrador / entrenador |
+| PUT | `/api/rutinas/:id` | Modificar una rutina. | Según rol |
+| PATCH | `/api/rutinas/:id` | Modificar parcialmente una rutina. | Según rol |
+| DELETE | `/api/rutinas/:id` | Eliminar una rutina. | Según rol |
 
-### Ejercicios de rutina
+Las rutinas permiten organizar ejercicios y asignar un plan de entrenamiento a un cliente según sus objetivos.
 
-| Método | Ruta                        | Auth / rol               | Descripción              |
-| ------ | --------------------------- | ------------------------ | ------------------------ |
-| GET    | `/api/ejerciciosRutina`     | Token                    | Listar.                  |
-| GET    | `/api/ejerciciosRutina/:id` | Token                    | Consultar.               |
-| POST   | `/api/ejerciciosRutina`     | Token + admin/entrenador | Crear renglón de rutina. |
-| PUT    | `/api/ejerciciosRutina/:id` | Token + admin/entrenador | Actualizar.              |
-| PATCH  | `/api/ejerciciosRutina/:id` | Token + admin/entrenador | Actualización parcial.   |
-| DELETE | `/api/ejerciciosRutina/:id` | Token + admin/entrenador | Eliminar.                |
+### 4.11. Categorías
 
-### Registro de errores
+| Método | Endpoint | Descripción | Acceso |
+|---|---|---|---|
+| GET | `/api/categorias` | Obtener categorías. | Según configuración |
+| GET | `/api/categorias/:id` | Obtener una categoría. | Según configuración |
+| POST | `/api/categorias` | Crear una categoría. | Administrador |
+| PUT | `/api/categorias/:id` | Modificar una categoría. | Administrador |
+| PATCH | `/api/categorias/:id` | Modificar parcialmente una categoría. | Administrador |
+| DELETE | `/api/categorias/:id` | Eliminar una categoría. | Administrador |
 
-| Método | Ruta           | Auth         | Descripción                                                            |
-| ------ | -------------- | ------------ | ---------------------------------------------------------------------- |
-| POST   | `/api/errores` | JWT opcional | Reportar un error del Frontend; se registra identidad si token válido. |
+Las categorías permiten agrupar ejercicios según su clasificación.
 
-## 5. Modelos de datos en los cuerpos
+### 4.12. Ejercicios
 
-Los cuerpos de creación/edición varían por entidad. Los campos referenciales se envían como IDs (`clienteId`, `planId`, `entrenadorId`, `disciplinaId`, `categoriaId`, `rutinaId`, `ejercicioId`, `solicitudId`). Los sanitizadores aceptan solo campos previstos, comprueban tipos/rangos y normalizan strings. Los valores definitivos y campos requeridos se reflejan en los controllers:
+| Método | Endpoint | Descripción | Acceso |
+|---|---|---|---|
+| GET | `/api/ejercicios` | Obtener ejercicios. | Según configuración |
+| GET | `/api/ejercicios/:id` | Obtener un ejercicio. | Según configuración |
+| POST | `/api/ejercicios` | Crear un ejercicio. | Administrador |
+| PUT | `/api/ejercicios/:id` | Modificar un ejercicio. | Administrador |
+| PATCH | `/api/ejercicios/:id` | Modificar parcialmente un ejercicio. | Administrador |
+| DELETE | `/api/ejercicios/:id` | Eliminar un ejercicio. | Administrador |
 
-- Usuario: rol, nombre, apellido, fechaNacimiento, nombreUsuario, email, contrasenia, telefono opcional.
-- Disciplina: nombre, descripcion opcional.
-- Plan: nombre, precio, duracionEnMeses, incluyeClasesGrupales, descripcion, activo.
-- Clase: cupos, diaSemana, horaInicio, horaFin, entrenadorId, disciplinaId.
-- Categoria: nombre.
-- Ejercicio: nombre, descripcion opcional, categoriaId.
-- EjercicioRutina: repeticiones, series, dia (A-D), orden, rutinaId, ejercicioId.
-- Solicitud: clienteId, peso, masaMuscular, altura, objetivo, lesionesPrevias opcional; estado se gestiona según operación.
-- Rutina: nombre, descripcion, estado, entrenadorId, solicitudId; en modificación ciertos campos son inmutables según controller.
-- Membresía: clienteId y planId al crear; fechas/estado se validan según operación.
-- Pago: membresiaId, metodoPago, fechaLimitePago; monto y secuencia de pago se determinan/validan según controller.
-- Inscripción: clienteId y claseId; fecha y estado se gestionan en controller.
+Cada ejercicio puede asociarse a una categoría.
 
-## 6. Filtros
+### 4.13. Ejercicios de rutina
 
-Hay endpoints cuyos controllers aceptan filtros de query (por ejemplo, clase por disciplina y solicitudes por estado). Los nombres y valores deben consultarse en controller y UI; no se deben añadir filtros que no estén implementados.
+| Método | Endpoint | Descripción | Acceso |
+|---|---|---|---|
+| GET | `/api/ejerciciosRutina` | Obtener ejercicios asociados a rutinas. | Según rol |
+| GET | `/api/ejerciciosRutina/:id` | Obtener una asociación. | Según autorización |
+| POST | `/api/ejerciciosRutina` | Asociar un ejercicio a una rutina. | Administrador / entrenador |
+| PUT | `/api/ejerciciosRutina/:id` | Modificar una asociación. | Según rol |
+| PATCH | `/api/ejerciciosRutina/:id` | Modificar parcialmente una asociación. | Según rol |
+| DELETE | `/api/ejerciciosRutina/:id` | Eliminar una asociación. | Según rol |
 
-## 7. Flujo de autenticación
+Este recurso permite definir la composición de una rutina, incluyendo ejercicios, series, repeticiones, orden y día de entrenamiento.
+
+### 4.14. Registro de errores
+
+| Método | Endpoint | Descripción | Acceso |
+|---|---|---|---|
+| POST | `/api/errors` | Registrar información de un error. | Según configuración |
+
+El sistema cuenta con mecanismos de manejo y registro de errores para facilitar el seguimiento de problemas durante la ejecución.
+
+## 5. Modelos de datos y campos principales
+
+Esta sección describe los principales datos utilizados por los recursos de la API. Los campos obligatorios, opcionales y las reglas de validación dependen de la operación que se realice (creación, modificación o actualización parcial).
+
+### 5.1. Usuario
+
+Representa a una persona que utiliza el sistema.
+
+| Campo | Descripción |
+|---|---|
+| `nombre` | Nombre del usuario. |
+| `apellido` | Apellido del usuario. |
+| `email` | Correo electrónico. |
+| `contrasenia` | Contraseña utilizada para autenticación. |
+| `telefono` | Número de teléfono. |
+| `fechaNacimiento` | Fecha de nacimiento. |
+| `nombreUsuario` | Nombre de usuario. |
+| `rol` | Rol del usuario dentro del sistema. |
+
+Los roles posibles son `admin`, `cliente` y `entrenador`.
+
+El rol se establece al crear el usuario y no puede modificarse posteriormente.
+
+### 5.2. Disciplina
+
+Representa una actividad o disciplina ofrecida por el gimnasio.
+| Campo | Descripción |
+|---|---|
+| `nombre` | Nombre de la disciplina. |
+| `descripcion` | Descripción de la disciplina. |
+
+### 5.3. Plan
+
+Representa un plan ofrecido por el gimnasio.
+| Campo | Descripción |
+|---|---|
+| `nombre` | Nombre del plan. |
+| `precio` | Precio del plan. |
+| `duracionEnMeses` | Duración del plan expresada en meses. |
+| `incluyeClasesGrupales` | Indica si el plan incluye clases grupales. |
+| `descripcion` | Descripción del plan. |
+| `activo` | Indica si el plan está disponible. |
+
+Los planes pueden desactivarse para dejar de ofrecerlos sin necesariamente eliminar sus registros históricos.
+
+### 5.4. Membresía
+
+Representa la relación entre un cliente y un plan contratado.
+| Campo | Descripción |
+|---|---|
+| `clienteId` | Identificador del cliente. |
+| `planId` | Identificador del plan asociado. |
+| `fechaInicio` | Fecha de inicio de la membresía. |
+| `fechaFin` | Fecha de finalización. |
+| `estado` | Estado de la membresía. |
+
+Las fechas y el estado se validan según las reglas de negocio definidas en el backend.
+
+### 5.5. Pago
+
+Representa un pago relacionado con una membresía.
+| Campo | Descripción |
+|---|---|
+| `membresiaId` | Identificador de la membresía. |
+| `metodoPago` | Método utilizado para el pago. |
+| `fechaLimitePago` | Fecha límite correspondiente al pago. |
+| `fechaPago` | Fecha en que se confirma el pago. |
+
+La fecha de pago se registra al confirmar la operación. El sistema simula el proceso de pago sin utilizar una pasarela de pagos externa.
+
+### 5.6. Clase
+
+Representa una clase ofrecida por el gimnasio.
+| Campo | Descripción |
+|---|---|
+| `cupos` | Capacidad de participantes. |
+| `diaSemana` | Día en que se dicta la clase. |
+| `horaInicio` | Hora de inicio. |
+| `horaFin` | Hora de finalización. |
+| `entrenadorId` | Identificador del entrenador asignado. |
+| `disciplinaId` | Identificador de la disciplina asociada. |
+
+### 5.7. Inscripción
+
+Representa la inscripción de un cliente a una clase.
+| Campo | Descripción |
+|---|---|
+| `clienteId` | Identificador del cliente. |
+| `claseId` | Identificador de la clase. |
+
+La inscripción contempla validaciones sobre la membresía del cliente y la disponibilidad de cupos.
+
+### 5.8. Solicitud
+
+Representa una solicitud de rutina personalizada realizada por un cliente.
+| Campo | Descripción |
+|---|---|
+| `clienteId` | Identificador del cliente. |
+| `peso` | Peso informado por el cliente. |
+| `masaMuscular` | Información relacionada con su masa muscular. |
+| `altura` | Altura del cliente. |
+| `objetivo` | Objetivo de entrenamiento. |
+| `lesionesPrevias` | Información sobre lesiones previas. |
+| `estado` | Estado de la solicitud. |
+
+El estado puede ser `pendiente`, `aprobada` o `rechazada`.
+
+### 5.9. Rutina
+
+Representa una planificación de entrenamiento.
+| Campo | Descripción |
+|---|---|
+| `nombre` | Nombre de la rutina. |
+| `descripcion` | Descripción de la rutina. |
+| `estado` | Estado de la rutina. |
+| `entrenadorId` | Identificador del entrenador responsable. |
+| `solicitudId` | Solicitud relacionada, cuando corresponda. |
+
+Las rutinas pueden ser creadas por entrenadores y asignadas a clientes.
+
+### 5.10. Categoría
+
+Representa una clasificación de ejercicios.
+| Campo | Descripción |
+|---|---|
+| `nombre` | Nombre de la categoría. |
+
+### 5.11. Ejercicio
+
+Representa un ejercicio que puede utilizarse en una rutina.
+| Campo | Descripción |
+|---|---|
+| `nombre` | Nombre del ejercicio. |
+| `descripcion` | Descripción del ejercicio. |
+| `categoriaId` | Identificador de la categoría asociada. |
+
+### 5.12. EjercicioRutina
+
+Representa la asociación entre un ejercicio y una rutina.
+| Campo | Descripción |
+|---|---|
+| `repeticiones` | Cantidad de repeticiones. |
+| `series` | Cantidad de series. |
+| `dia` | Día de entrenamiento, identificado por A, B, C o D. |
+| `orden` | Orden del ejercicio dentro del día. |
+| `rutinaId` | Identificador de la rutina. |
+| `ejercicioId` | Identificador del ejercicio. |
+
+## 6. Filtros y consultas
+
+La API permite consultar recursos utilizando operaciones de listado y filtros definidos por cada módulo.
+
+Entre los filtros funcionales del sistema se encuentran:
+| Recurso | Filtro | Finalidad |
+|---|---|---|
+| Clases | Disciplina | Obtener clases correspondientes a una disciplina determinada. |
+| Solicitudes | Estado | Obtener solicitudes según su estado de procesamiento. |
+
+Los filtros permiten recuperar conjuntos de registros específicos sin necesidad de obtener toda la información disponible.
+
+Los parámetros y valores aceptados dependen de la implementación de cada endpoint.
+
+## 7. Flujos principales de la API
+
+### 7.1. Inicio de sesión y acceso a recursos protegidos
+
+El siguiente diagrama representa el flujo general de autenticación y acceso a los recursos de Nexus Gym.
 
 ```mermaid
 sequenceDiagram
-  actor Usuario
-  participant UI as Frontend
-  participant API as Express API
-  participant JWT as Middleware JWT
-  participant DB as MySQL
-  Usuario->>UI: email y contraseña
-  UI->>API: POST /api/login
-  API->>DB: busca usuario y verifica contraseña
-  API-->>UI: token firmado + datos de acceso
-  UI->>API: request protegido (Bearer token)
-  API->>JWT: verificar token HS256 y expiración
-  JWT-->>API: identidad y rol en req.usuario
-  API->>API: autorización y lógica del controller
-  API->>DB: consulta / modifica registros
-  API-->>UI: status + JSON
+    actor Usuario
+    participant UI as Frontend React
+    participant API as Backend Express
+    participant JWT as Middleware JWT
+    participant DB as MySQL
+
+    Usuario->>UI: Ingresa email y contraseña
+    UI->>API: POST /api/login
+    API->>DB: Busca usuario y verifica contraseña
+    DB-->>API: Datos del usuario
+    API-->>UI: Token JWT y datos de acceso
+
+    Usuario->>UI: Realiza una operación
+    UI->>API: Solicitud con Bearer token
+    API->>JWT: Verifica token y expiración
+    JWT-->>API: Identidad y rol del usuario
+    API->>API: Verifica permisos y reglas de negocio
+    API->>DB: Consulta o modifica datos
+    DB-->>API: Resultado de la operación
+    API-->>UI: Respuesta HTTP y JSON
+    UI-->>Usuario: Muestra el resultado
 ```
 
-...
+### 7.2. Solicitud de rutina personalizada
+
+El cliente puede realizar una solicitud de rutina personalizada, proporcionando información sobre sus objetivos y condición física.
+
+El backend valida los datos recibidos y registra la solicitud con su estado correspondiente.
+
+Posteriormente, el entrenador puede consultar la solicitud y utilizar la información para elaborar una rutina personalizada.
+
+### 7.3. Creación y asignación de rutina
+
+El entrenador puede crear una rutina para un cliente, definir los ejercicios que la componen y establecer series, repeticiones, días y orden.
+
+La rutina puede relacionarse con la solicitud realizada previamente por el cliente, permitiendo mantener la vinculación entre el objetivo de entrenamiento y la planificación creada.
+
+## 8. Validaciones y reglas de negocio
+
+La API incorpora validaciones en sus controladores y lógica de negocio para preservar la integridad de los datos.
+
+Entre las validaciones implementadas se contemplan:
+
+- Validación de identificadores recibidos por las rutas.
+- Validación de campos requeridos y formatos.
+- Validación de roles y permisos.
+- Validación de relaciones entre entidades.
+- Control de duplicados y restricciones de integridad.
+- Validación de membresías para determinadas operaciones.
+- Control de disponibilidad y cupos en las clases.
+- Validación de estados en solicitudes.
+- Restricciones sobre modificaciones de determinados atributos.
+- Manejo de conflictos de datos.
+
+Estas validaciones permiten evitar operaciones inconsistentes y devolver respuestas HTTP apropiadas cuando una solicitud no puede procesarse.
+
+## 9. Tecnologías utilizadas en la API
+
+| Tecnología | Utilización |
+|---|---|
+| Node.js | Entorno de ejecución del backend. |
+| Express | Framework para definir rutas, middleware y controladores HTTP. |
+| TypeScript | Tipado estático y organización del código. |
+| MySQL | Base de datos relacional persistente. |
+| MikroORM | Mapeo de entidades, relaciones y operaciones con la base de datos. |
+| JWT | Autenticación mediante tokens. |
+| bcryptjs | Hash y verificación de contraseñas. |
+| dotenv | Configuración de variables de entorno. |
+
+## 10. Consideraciones finales
+
+La API REST de Nexus Gym constituye la capa de comunicación entre el frontend y el backend del sistema.
+
+A través de sus endpoints, permite realizar las operaciones de gestión del gimnasio, aplicar reglas de negocio, validar permisos de acceso y persistir la información en la base de datos.
+
+La separación entre frontend, backend y base de datos permite mantener una arquitectura modular, donde cada componente cumple una responsabilidad específica dentro del sistema.
+

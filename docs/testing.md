@@ -35,6 +35,4 @@ Vitest muestra el total de archivos de pruebas ejecutados y el resultado de cada
 
 ## 6. Evidencias de la entrega
 
-![Ejecución de tests Backend](../evidencias/backend-tests.png)
-
-................
+![Ejecución de tests Backend](./evidencias/backend-tests.png)

@@ -21,7 +21,7 @@ import { RolUsuario } from '../usuario/usuario.entity.js';
 // TEST DE INTEGRACIÓN: Seguridad y control de acceso por rol en rutas HTTP.
 //
 
-// Es un test de integración porque no pruebo una función suelta: se arma una petición HTTP real con supertest (librería 
+// Es un test de integración porque no se prueba una función suelta: se arma una petición HTTP real con supertest (librería 
 // que envía peticiones HTTP contra una app de Express en memoria y lee su respuesta sin tener que abrir un puerto en 
 // el servidor) contra una ruta de Express y se comprueba cómo trabajan encadenados verificarToken, isAdmin y el controlador 
 // final devolviendo 401, 403 o 200.

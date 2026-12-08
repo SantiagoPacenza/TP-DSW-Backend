@@ -5,10 +5,25 @@ import {
   hoyISO,
   esFechaValida,
 } from '../shared/utils.js';
+import { Membresia, EstadoMembresia } from '../membresia/membresia.entity.js';
+import { Pago } from '../pago/pago.entity.js';
 import bcrypt from 'bcryptjs';
 import { orm } from '../shared/db/orm.js';
 import { Usuario, RolUsuario } from './usuario.entity.js';
 import { Disciplina } from '../disciplina/disciplina.entity.js';
+
+type EstadoClienteMembresia =
+  | 'Canceló membresía'
+  | 'Pendiente'
+  | 'Adeuda cuotas'
+  | 'Al día'
+  | 'Sin membresía';
+
+export interface ResumenCliente {
+  usuarioId: number;
+  estadoCliente: EstadoClienteMembresia;
+  cuotasPendientes: number;
+}
 
 const em = orm.em;
 
@@ -339,6 +354,127 @@ async function remove(req: Request, res: Response) {
   }
 }
 
+// Calcula el estado de membresía y la cantidad de cuotas pendientes de cada cliente.
+// 1. Busca todos los usuarios con rol 'cliente' y guarda sus IDs en un Set para filtrar rápido.
+// 2. Trae las membresías ordenadas de la más reciente a la más antigua y se queda con la última de cada cliente.
+// 3. Trae los pagos y cuenta cuántas cuotas de esas membresías no tienen fechaPago (siguen impagas).
+// 4. Asigna el estado final a cada cliente:
+//    - 'Sin membresía': nunca contrató ninguna.
+//    - 'Canceló membresía': su última membresía está cancelada (no se le cuentan cuotas pendientes).
+//    - 'Pendiente': su última membresía está pendiente de pago inicial.
+//    - 'Adeuda cuotas': está activa y tiene al menos 1 cuota sin pagar.
+//    - 'Al día': está activa y tiene 0 cuotas sin pagar.
+async function calcularResumenClientes(): Promise<ResumenCliente[]> {
+  const clientes = await em.find(Usuario, { rol: RolUsuario.CLIENTE });
+  if (clientes.length === 0) {
+    return [];
+  }
+
+  const idsClientesSet = new Set(clientes.map((c) => Number(c.id)));
+
+  // Traemos membresías ordenadas de la más reciente a la más antigua
+  const todasMembresias = await em.find(
+    Membresia,
+    {},
+    { populate: ['cliente'], orderBy: { id: 'DESC' } },
+  );
+
+  const membresiasClientes = todasMembresias.filter((m) => {
+    const idCli =
+      typeof m.cliente === 'object' && m.cliente !== null
+        ? Number(m.cliente.id)
+        : Number(m.cliente);
+    return idsClientesSet.has(idCli);
+  });
+
+  type MembresiaItem = (typeof membresiasClientes)[number];
+  const ultimaMembresiaPorCliente = new Map<number, MembresiaItem>();
+
+  for (const m of membresiasClientes) {
+    const clienteId =
+      typeof m.cliente === 'object' && m.cliente !== null
+        ? Number(m.cliente.id)
+        : Number(m.cliente);
+
+    if (!ultimaMembresiaPorCliente.has(clienteId)) {
+      ultimaMembresiaPorCliente.set(clienteId, m);
+    }
+  }
+
+  const idsMembresiasSet = new Set(membresiasClientes.map((m) => Number(m.id)));
+  const todosPagos =
+    idsMembresiasSet.size > 0
+      ? await em.find(Pago, {}, { populate: ['membresia'] })
+      : [];
+
+  const pendientesPorMembresia = new Map<number, number>();
+  for (const pago of todosPagos) {
+    const memId =
+      typeof pago.membresia === 'object' && pago.membresia !== null
+        ? Number(pago.membresia.id)
+        : Number(pago.membresia);
+
+    if (!idsMembresiasSet.has(memId)) continue;
+
+    if (pago.fechaPago === null || pago.fechaPago === undefined) {
+      pendientesPorMembresia.set(
+        memId,
+        (pendientesPorMembresia.get(memId) ?? 0) + 1,
+      );
+    }
+  }
+
+  return clientes.map((cliente) => {
+    const clienteId = Number(cliente.id);
+    const mem = ultimaMembresiaPorCliente.get(clienteId);
+
+    if (!mem) {
+      return {
+        usuarioId: clienteId,
+        estadoCliente: 'Sin membresía',
+        cuotasPendientes: 0,
+      };
+    }
+
+    if (mem.estadoMembresia === EstadoMembresia.CANCELADA) {
+      return {
+        usuarioId: clienteId,
+        estadoCliente: 'Canceló membresía',
+        cuotasPendientes: 0,
+      };
+    }
+
+    const memId = Number(mem.id);
+    const pendientes = pendientesPorMembresia.get(memId) ?? 0;
+
+    if (mem.estadoMembresia === EstadoMembresia.PENDIENTE) {
+      return {
+        usuarioId: clienteId,
+        estadoCliente: 'Pendiente',
+        cuotasPendientes: pendientes,
+      };
+    }
+
+    return {
+      usuarioId: clienteId,
+      estadoCliente: pendientes > 0 ? 'Adeuda cuotas' : 'Al día',
+      cuotasPendientes: pendientes,
+    };
+  });
+}
+
+async function resumenClientes(req: Request, res: Response) {
+  try {
+    const data = await calcularResumenClientes();
+    return res.status(200).json({
+      message: 'Resumen de clientes obtenido correctamente',
+      data,
+    });
+  } catch (error) {
+    manejarError(res, error, { req });
+  }
+}
+
 export {
   sanitizeUsuarioInput,
   findAll,
@@ -347,4 +483,5 @@ export {
   update,
   remove,
   actualizarDisciplinas,
+  resumenClientes,
 };

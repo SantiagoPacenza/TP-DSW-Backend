@@ -80,6 +80,51 @@ async function findOne(req: Request, res: Response) {
   }
 }
 
+// Listar todas las cuotas/pagos de una membresía en orden
+async function findByMembresia(req: Request, res: Response) {
+  try {
+    const membresiaId = Number(req.params.membresiaId);
+    if (!Number.isSafeInteger(membresiaId) || membresiaId <= 0) {
+      return res.status(400).json({
+        message: 'El id de la membresía debe ser un entero positivo',
+      });
+    }
+
+    const membresia = await em.findOne(
+      Membresia,
+      { id: membresiaId },
+      { populate: ['cliente'] },
+    );
+
+    if (!membresia) {
+      return res.status(404).json({ message: 'Membresía no encontrada' });
+    }
+
+    const usuarioAutenticado = (req as any).usuario;
+    if (
+      usuarioAutenticado.rol === RolUsuario.CLIENTE &&
+      membresia.cliente.id !== usuarioAutenticado.id
+    ) {
+      return res.status(403).json({
+        message: 'No tenés permiso para consultar cuotas de otra membresía.',
+      });
+    }
+
+    const pagos = await em.find(
+      Pago,
+      { membresia },
+      { orderBy: { idPago: 'ASC' } },
+    );
+
+    return res.status(200).json({
+      message: 'Pagos de la membresía encontrados',
+      data: pagos,
+    });
+  } catch (error) {
+    manejarError(res, error, { req });
+  }
+}
+
 // Crear un pago
 async function add(req: Request, res: Response) {
   try {
@@ -88,7 +133,7 @@ async function add(req: Request, res: Response) {
     const membresia = await em.findOne(
       Membresia,
       { id: datos.membresiaId },
-      { populate: ['plan'] },
+      { populate: ['plan', 'cliente'] },
     );
     if (!membresia) {
       return res.status(404).json({
@@ -311,6 +356,105 @@ async function remove(req: Request, res: Response) {
   }
 }
 
+// Es para pagar en orden las próximas 'cantidadMeses' cuotas sin fechaPago.
+async function abonarCuotas(req: Request, res: Response) {
+  try {
+    const membresiaId = Number(req.params.membresiaId);
+    if (!Number.isSafeInteger(membresiaId) || membresiaId <= 0) {
+      return res.status(400).json({
+        message: 'El id de la membresía debe ser un entero positivo',
+      });
+    }
+
+    const { cantidadMeses, metodoPago } = req.body ?? {};
+    if (!Number.isSafeInteger(cantidadMeses) || cantidadMeses <= 0) {
+      return res.status(400).json({
+        message: 'La cantidad de meses a pagar debe ser un entero positivo',
+      });
+    }
+
+    const metodoLimpio =
+      typeof metodoPago === 'string' && metodoPago.trim().length > 0
+        ? metodoPago.trim().slice(0, 50)
+        : 'Mercado Pago (simulado)';
+
+    const membresia = await em.findOne(
+      Membresia,
+      { id: membresiaId },
+      { populate: ['cliente', 'plan'] },
+    );
+    if (!membresia) {
+      return res.status(404).json({ message: 'Membresía no encontrada' });
+    }
+
+    const usuarioAutenticado = (req as any).usuario;
+    if (
+      usuarioAutenticado.rol === RolUsuario.CLIENTE &&
+      membresia.cliente.id !== usuarioAutenticado.id
+    ) {
+      return res.status(403).json({
+        message: 'No tenés permiso para pagar cuotas de otro cliente.',
+      });
+    }
+
+    if (membresia.estadoMembresia === EstadoMembresia.CANCELADA) {
+      return res.status(409).json({
+        message: 'No se pueden pagar cuotas de una membresía cancelada',
+      });
+    }
+
+    const cuotasPendientes = await em.find(
+      Pago,
+      { membresia, fechaPago: null },
+      { orderBy: { idPago: 'ASC' } },
+    );
+
+    if (cuotasPendientes.length === 0) {
+      return res.status(409).json({
+        message: 'La membresía ya no tiene cuotas pendientes',
+      });
+    }
+
+    if (cantidadMeses > cuotasPendientes.length) {
+      return res.status(400).json({
+        message: `Solo podés pagar hasta ${cuotasPendientes.length} mes(es) pendiente(s)`,
+      });
+    }
+
+    const hoy = hoyISO();
+    const cuotasAbonadas = cuotasPendientes.slice(0, cantidadMeses);
+    for (const cuota of cuotasAbonadas) {
+      cuota.fechaPago = hoy;
+      cuota.metodoPago = metodoLimpio;
+    }
+
+    if (membresia.estadoMembresia === EstadoMembresia.PENDIENTE) {
+      membresia.estadoMembresia = EstadoMembresia.ACTIVA;
+      membresia.fechaInicio = hoy;
+      membresia.fechaFin = sumarMeses(hoy, Number(membresia.plan.duracionEnMeses));
+    }
+
+    await em.flush();
+
+    const cuotasRestantes = cuotasPendientes.length - cuotasAbonadas.length;
+
+    return res.status(200).json({
+      message:
+        cuotasRestantes === 0
+          ? 'Pago confirmado. ¡No adeudás cuotas!'
+          : `Se confirmaron ${cuotasAbonadas.length} cuota(s). Te faltan ${cuotasRestantes}.`,
+      data: {
+        membresia,
+        cuotasAbonadas,
+        cuotasPendientesRestantes: cuotasRestantes,
+        noAdeudaCuotas: cuotasRestantes === 0,
+      },
+    });
+  } catch (error) {
+    manejarError(res, error, { req });
+  }
+}
+
 // Validar los datos recibidos
 function sanitizePagoInput(req: Request, res: Response, next: NextFunction) {
   const body = req.body;
@@ -412,9 +556,11 @@ function sanitizePagoInput(req: Request, res: Response, next: NextFunction) {
 export {
   findAll,
   findOne,
+  findByMembresia,
   add,
   update,
   remove,
   confirmarPago,
+  abonarCuotas,
   sanitizePagoInput,
 };

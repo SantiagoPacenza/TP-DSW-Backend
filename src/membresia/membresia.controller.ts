@@ -10,6 +10,7 @@ import { orm } from '../shared/db/orm.js';
 import { Membresia, EstadoMembresia } from './membresia.entity.js';
 import { Usuario, RolUsuario } from '../usuario/usuario.entity.js';
 import { Plan } from '../plan/plan.entity.js';
+import { Pago } from '../pago/pago.entity.js';
 
 const em = orm.em;
 
@@ -119,6 +120,19 @@ async function add(req: Request, res: Response) {
       fechaFin,
       estadoMembresia: EstadoMembresia.PENDIENTE,
     });
+
+    const duracionMeses = Math.max(1, Number(plan.duracionEnMeses));
+    for (let i = 0; i < duracionMeses; i++) {
+      em.create(Pago, {
+        idPago: i + 1,
+        monto: plan.precio,
+        metodoPago: 'Pendiente',
+        fechaLimitePago: sumarMeses(fechaInicio, i),
+        fechaPago: null,
+        membresia,
+      });
+    }
+    
     await em.flush();
 
     return res.status(201).json({

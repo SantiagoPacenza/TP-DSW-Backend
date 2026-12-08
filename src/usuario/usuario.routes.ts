@@ -7,6 +7,7 @@ import {
   update,
   remove,
   actualizarDisciplinas,
+  resumenClientes,
 } from './usuario.controller.js';
 import {
   verificarToken,
@@ -17,6 +18,7 @@ import {
 export const usuarioRouter = Router();
 
 usuarioRouter.get('/', verificarToken, isAdminEntrenador, findAll);
+usuarioRouter.get('/resumen-clientes', verificarToken, isAdmin, resumenClientes);
 usuarioRouter.get('/:id', verificarToken, findOne);
 usuarioRouter.post('/', verificarToken, isAdmin, sanitizeUsuarioInput, add);
 usuarioRouter.put('/:id', verificarToken, sanitizeUsuarioInput, update);

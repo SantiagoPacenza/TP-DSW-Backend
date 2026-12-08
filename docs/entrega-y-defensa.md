@@ -6,9 +6,9 @@ Este documento reúne los elementos externos al código que deben completarse pa
 
 - Backend repository: https://github.com/SantiagoPacenza/TP-DSW-Backend
 - Frontend repository: https://github.com/german-a-rodriguez/TP-DSW-Frontend
-- PR Backend: [completar enlace de PR de entrega]
-- PR Frontend: [completar enlace de PR de entrega]
-- Proposal actualizada: [completar enlace al archivo proposal con PRs]
+- PR Backend: https://github.com/SantiagoPacenza/TP-DSW-Backend/pulls?q=is%3Apr+state%3Aclosed
+- PR Frontend: https://github.com/german-a-rodriguez/TP-DSW-Frontend/pulls?q=is%3Apr+state%3Aclosed
+- Proposal actualizada: https://github.com/SantiagoPacenza/TP-DSW-Sistema-Gestion-de-Gimnasio
 
 ## 2. URLs desplegadas
 
@@ -29,7 +29,7 @@ Crear cuentas de prueba para los tres roles y completar únicamente credenciales
 
 ## 4. Video de funcionamiento
 
-- Video: [completar enlace o archivo entregado]
+- Video: https://drive.google.com/file/d/1XX4gar0GBjwfnPZdXFgV6l1ROde9tppk/view?t=0
 - Contenido sugerido: introducción del sistema; rol administrador; rol cliente; rol entrenador; flujo de solicitud de rutina y asignación de rutina; cierre con tecnologías.
 - Comprobar que audio, imagen, funcionalidades y datos de prueba se vean claramente.
 
@@ -43,9 +43,9 @@ Crear cuentas de prueba para los tres roles y completar únicamente credenciales
 
 ## 6. Contacto de defensa
 
-- Responsable: [nombre del integrante]
-- Email/contacto: [completar]
-- Integrantes: [completar]
+- Responsable: Germán Rodríguez
+- Email/contacto: germanrodriguez.ros@gmail.com
+- Integrantes: Santiago Pacenza, Juan Pablo Cisneros, Germán Rodríguez
 
 ## 7. Guion de demo recomendado
 

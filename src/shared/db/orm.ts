@@ -5,6 +5,14 @@ import bcrypt from 'bcryptjs';
 import 'dotenv/config';
 import { Usuario, RolUsuario } from '../../usuario/usuario.entity.js';
 
+const useSsl = process.env.DB_SSL !== 'false';
+const sslOptions = useSsl
+  ? {
+      minVersion: 'TLSv1.2' as const,
+      rejectUnauthorized: true,
+    }
+  : undefined;
+
 export const orm = await MikroORM.init({
   entities: ['dist/**/*.entity.js'],
   entitiesTs: ['src/**/*.entity.ts'],
@@ -14,6 +22,12 @@ export const orm = await MikroORM.init({
   user: process.env.DB_USER,
   password: process.env.DB_PASSWORD,
   dbName: process.env.DB_NAME,
+  driverOptions: {
+    ssl: sslOptions,
+    connection: {
+      ssl: sslOptions,
+    },
+  },
   highlighter: new SqlHighlighter(),
   debug: process.env.NODE_ENV !== 'production',
   schemaGenerator: {

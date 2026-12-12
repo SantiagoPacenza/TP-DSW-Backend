@@ -12,9 +12,9 @@ Este documento reúne los elementos externos al código que deben completarse pa
 
 ## 2. URLs desplegadas
 
-- Frontend: [https://dswtpfrontend.vercel.app/]
-- Backend: [https://tp-dsw-backend-h9vm.onrender.com]
-- Health check Backend: [https://tp-dsw-backend-h9vm.onrender.com/health]
+- Frontend: https://dswtpfrontend.vercel.app/
+- Backend: https://tp-dsw-backend-h9vm.onrender.com
+- Health check Backend: https://tp-dsw-backend-h9vm.onrender.com/health
 - Base de datos: desplegada en TiDB Cloud.
 
 ## 3. Usuarios de demostración
@@ -23,7 +23,7 @@ Crear cuentas de prueba para los tres roles y completar únicamente credenciales
 
 | Rol           | Email de demo | Password de demo |
 | ------------- | ------------- | ---------------- |
-| Administrador | [admin@gmail.com]   | [admin1234]      |
+| Administrador | admin@gmail.com   | admin1234      |
 | Entrenador    | [completar]   | [completar]      |
 | Cliente       | [completar]   | [completar]      |
 

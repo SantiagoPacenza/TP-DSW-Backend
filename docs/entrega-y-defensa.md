@@ -12,10 +12,10 @@ Este documento reúne los elementos externos al código que deben completarse pa
 
 ## 2. URLs desplegadas
 
-- Frontend: [completar URL de deploy]
-- Backend: [completar URL de deploy]
-- Health check Backend: [URL backend]/health (confirmar luego del deploy)
-- Base de datos: proveedor y nombre del servicio, sin incluir credenciales.
+- Frontend: [https://dswtpfrontend.vercel.app/]
+- Backend: [https://tp-dsw-backend-h9vm.onrender.com]
+- Health check Backend: [https://tp-dsw-backend-h9vm.onrender.com/health]
+- Base de datos: desplegada en TiDB Cloud.
 
 ## 3. Usuarios de demostración
 
@@ -23,16 +23,21 @@ Crear cuentas de prueba para los tres roles y completar únicamente credenciales
 
 | Rol           | Email de demo | Password de demo |
 | ------------- | ------------- | ---------------- |
-| Administrador | [completar]   | [completar]      |
+| Administrador | [admin@gmail.com]   | [admin1234]      |
 | Entrenador    | [completar]   | [completar]      |
 | Cliente       | [completar]   | [completar]      |
 
-## 4. Video de funcionamiento
+Observación 1: un usuario de rol Entrenador se crea por sistema ingresando con el rol de Administrador.
+Observación 2: un usuario de rol Cliente se crea por sistema a través del registro para clientes / lo crea el Administrador.
+
+## 4. Video de funcionamiento y documentación con datos de prueba
 
 - Video: https://drive.google.com/file/d/1XX4gar0GBjwfnPZdXFgV6l1ROde9tppk/view?t=0
 - Contenido sugerido: introducción del sistema; rol administrador; rol cliente; rol entrenador; flujo de solicitud de rutina y asignación de rutina; cierre con tecnologías.
 - Comprobar que audio, imagen, funcionalidades y datos de prueba se vean claramente.
 
+- Documentación con datos de prueba: https://drive.google.com/file/d/1Ycs9ofzNDmRh52Fe36v80xkU0q9HA7rI/view
+  
 ## 5. Evidencia de testing
 
 - Backend: `npm test`; captura del resultado final en `docs/evidencias/`.
@@ -50,7 +55,7 @@ Crear cuentas de prueba para los tres roles y completar únicamente credenciales
 ## 7. Guion de demo recomendado
 
 1. Abrir URL del Frontend.
-2. Mostrar landing pública y registro (sin crear cuentas innecesarias en vivo).
+2. Mostrar landing pública y registro.
 3. Login como administrador: gestión de usuarios, planes, disciplinas, membresías, clases, solicitudes y rutinas.
 4. Login como cliente: dashboard, solicitud de rutina, rutinas, membresías y clases.
 5. Login como entrenador: solicitudes, rutinas, categorías, ejercicios y clases.

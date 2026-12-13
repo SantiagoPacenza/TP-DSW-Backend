@@ -4,6 +4,8 @@ import { leerId, manejarError, hoyISO } from '../shared/utils.js';
 import { Usuario, RolUsuario } from '../usuario/usuario.entity.js';
 import { Solicitud, EstadoSolicitud } from './solicitud.entity.js';
 import { Membresia, EstadoMembresia } from '../membresia/membresia.entity.js';
+import { transicionarEstadoSolicitud } from './solicitud.service.js';
+
 
 const em = orm.em;
 
@@ -351,6 +353,13 @@ async function update(req: Request, res: Response) {
     const datos = req.body.sanitizedInput;
     const clienteId = datos.clienteId;
 
+    if (datos.estado !== undefined) {
+      return res.status(409).json({
+        message:
+          'El estado debe cambiarse mediante una transición auditada.',
+      });
+    }
+
     if (clienteId !== undefined && clienteId !== solicitud.cliente.id) {
       return res.status(409).json({
         message: 'El cliente de una solicitud no se puede modificar',
@@ -373,10 +382,6 @@ async function update(req: Request, res: Response) {
       solicitud.objetivo = datos.objetivo;
     }
 
-    if (datos.estado !== undefined) {
-      solicitud.estado = datos.estado;
-    }
-
     if (datos.lesionesPrevias !== undefined) {
       solicitud.lesionesPrevias =
         datos.lesionesPrevias !== null ? datos.lesionesPrevias : null;
@@ -386,6 +391,55 @@ async function update(req: Request, res: Response) {
 
     res.status(200).json({
       message: 'Solicitud actualizada',
+      data: solicitud,
+    });
+  } catch (error) {
+    manejarError(res, error, { req });
+  }
+}
+
+async function cambiarEstado(req: Request, res: Response) {
+  try {
+    const id = leerId(req, res);
+    if (id === null) return;
+
+    const estadoNuevo = req.body?.estado;
+
+    if (
+      estadoNuevo !== EstadoSolicitud.APROBADA &&
+      estadoNuevo !== EstadoSolicitud.RECHAZADA
+    ) {
+      return res.status(400).json({
+        message: 'El estado debe ser aprobada o rechazada',
+      });
+    }
+
+    const solicitud = await em.findOne(Solicitud, { id });
+
+    if (!solicitud) {
+      return res.status(404).json({
+        message: 'Solicitud no encontrada',
+      });
+    }
+
+    const usuarioAutenticado = (req as any).usuario;
+    const transicionRegistrada = transicionarEstadoSolicitud(
+      em,
+      solicitud,
+      estadoNuevo,
+      usuarioAutenticado,
+    );
+
+    if (!transicionRegistrada) {
+      return res.status(409).json({
+        message: 'Solo se pueden cambiar solicitudes pendientes',
+      });
+    }
+
+    await em.flush();
+
+    return res.status(200).json({
+      message: 'Estado de solicitud actualizado',
       data: solicitud,
     });
   } catch (error) {
@@ -431,4 +485,4 @@ async function remove(req: Request, res: Response) {
   }
 }
 
-export { sanitizeSolicitudInput, findAll, findOne, findByCliente, add, update, remove };
+export { sanitizeSolicitudInput, findAll, findOne, findByCliente, add, update, cambiarEstado, remove };

@@ -4,6 +4,9 @@ import { orm } from '../shared/db/orm.js';
 import { Rutina, EstadoRutina } from './rutina.entity.js';
 import { Usuario, RolUsuario } from '../usuario/usuario.entity.js';
 import { Solicitud, EstadoSolicitud } from '../solicitud/solicitud.entity.js';
+import { Inscripcion, EstadoInscripcion } from '../inscripcion/inscripcion.entity.js';
+import { transicionarEstadoSolicitud } from '../solicitud/solicitud.service.js';
+
 
 const em = orm.em;
 
@@ -203,13 +206,52 @@ async function add(req: Request, res: Response) {
       return res.status(404).json({ message: 'Solicitud no encontrada' });
     }
 
+    if (solicitud.estado !== EstadoSolicitud.PENDIENTE) {
+      return res.status(409).json({
+        message: 'Solo se pueden crear rutinas para solicitudes pendientes',
+      });
+    }
+
+    const rutinaExistente = await em.findOne(Rutina, { solicitud });
+    if (rutinaExistente) {
+      return res.status(409).json({
+        message: 'Esta solicitud ya tiene una rutina asignada',
+      });
+    }
+
+    if (usuarioAutenticado.rol === RolUsuario.ENTRENADOR) {
+      const inscripcionActiva = await em.findOne(Inscripcion, {
+        cliente: solicitud.cliente,
+        estadoInscripcion: EstadoInscripcion.ACTIVA,
+        clase: { entrenador: usuarioAutenticado.id },
+      });
+
+      if (!inscripcionActiva) {
+        return res.status(403).json({
+          message:
+            'Solo podés crear rutinas para clientes inscriptos en una de tus clases activas.',
+        });
+      }
+    }
+
     datosLimpios.solicitud = solicitud;
     delete datosLimpios.solicitudId;
     datosLimpios.entrenador = entrenador;
     delete datosLimpios.entrenadorId; // Eliminamos entrenadorId ya que no es un campo de la entidad Rutina
 
     const rutina = em.create(Rutina, datosLimpios);
-    solicitud.estado = EstadoSolicitud.APROBADA;
+    const transicionRegistrada = transicionarEstadoSolicitud(
+      em,
+      solicitud,
+      EstadoSolicitud.APROBADA,
+      usuarioAutenticado,
+    );
+
+    if (!transicionRegistrada) {
+      return res.status(409).json({
+        message: 'La solicitud ya no está pendiente',
+      });
+    }
     await em.flush();
     res.status(201).json({
       message: 'Rutina creada',

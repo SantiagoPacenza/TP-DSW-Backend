@@ -6,6 +6,8 @@ import path from 'path';
 
 const em = orm.em;
 
+const MAX_REPORTES_FRONTEND = 10_000;
+
 // Función que coordina registro bases de datos y en archivo físico de los errores
 export async function registrarErrorCompleto(
   error: unknown,
@@ -72,18 +74,22 @@ export async function registrarErrorDesdeFrontend(req: Request, res: Response) {
     const stackLimpio = stackTrace?.slice(0, 8000);
     const tipoLimpio = (tipoError?.trim() || 'FrontendError').slice(0, 100);
 
-    // Creamos el objeto errorFront con el mensaje recibido del frontend
-    const errorFront = new Error(mensajeLimpio);
+    const cantidadReportes = await em.count(ErrorEntity, {
+      origen: OrigenError.FRONTEND,
+    });
 
-    // Si el front envió stackTrace lo asignamos
-    errorFront.stack = stackLimpio;
-    // Si no lo envió, queda undefined para evitar guardar el stack trace autogenerado del backend (que node asigna automáticamente al objeto errorFront al hacer new Error() )
+    if (cantidadReportes >= MAX_REPORTES_FRONTEND) {
+      return res.status(503).json({
+        message: 'Se alcanzó el límite de almacenamiento de reportes',
+      });
+    }
 
-    const guardado = await registrarErrorCompleto(
-      errorFront,
+    const guardado = await registrarErrorEnBD(
+      mensajeLimpio,
+      stackLimpio,
       tipoLimpio,
+      (req as any).usuario?.id,
       OrigenError.FRONTEND,
-      req,
     );
 
     if (!guardado) {

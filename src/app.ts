@@ -20,17 +20,20 @@ import { ejercicioRutinaRouter } from './ejercicioRutina/ejercicioRutina.routes.
 import { pagoRouter } from './pago/pago.routes.js';
 import { authRouter } from './auth/auth.routes.js';
 import { erroresRouter } from './errors/error.routes.js';
+import { limitarReportesError, obtenerOrigenesPermitidos, validarOrigenReporte } from './errors/error.middleware.js';
+
 
 const app = express();
 
-const allowedOrigins = [
-  'http://localhost:5173',
-  'http://localhost:3000',
-  process.env.FRONTEND_URL,
-  ...(process.env.ALLOWED_ORIGINS
-    ? process.env.ALLOWED_ORIGINS.split(',').map((origin) => origin.trim())
-    : []),
-].filter((origin): origin is string => Boolean(origin));
+const allowedOrigins = obtenerOrigenesPermitidos();
+
+app.use('/api/errores', (req, res, next) => {
+  if (req.method !== 'POST') return next();
+
+  return validarOrigenReporte(req, res, () =>
+    limitarReportesError(req, res, next),
+  );
+});
 
 app.use(
   cors({
@@ -45,6 +48,8 @@ app.use(
     credentials: true,
   }),
 );
+
+
 
 app.use(express.json());
 

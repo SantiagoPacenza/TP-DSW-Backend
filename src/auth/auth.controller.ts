@@ -88,3 +88,33 @@ export async function loguearse(req: Request, res: Response) {
     manejarError(res, error, { req });
   }
 }
+
+// Devuelve el perfil asociado a un token que verificarToken ya validó.
+export async function obtenerPerfilActual(req: Request, res: Response) {
+  try {
+    const usuarioToken = (req as any).usuario;
+    const id = Number(usuarioToken?.id);
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      return res.status(401).json({
+        message: 'La sesión no identifica un usuario válido.',
+      });
+    }
+
+    const usuario = await em.findOne(Usuario, { id });
+    if (!usuario) {
+      return res.status(401).json({ message: 'El usuario de la sesión ya no existe.' });
+    }
+
+    return res.status(200).json({
+      message: 'Perfil autenticado',
+      data: {
+        id: usuario.id,
+        nombre: usuario.nombre,
+        apellido: usuario.apellido,
+        rol: usuarioToken.rol,
+      },
+    });
+  } catch (error) {
+    manejarError(res, error, { req });
+  }
+}

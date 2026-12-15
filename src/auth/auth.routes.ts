@@ -4,7 +4,9 @@ import { RolUsuario } from '../usuario/usuario.entity.js';
 import {
   autoregistroCliente,
   loguearse,
+  obtenerPerfilActual,
 } from './auth.controller.js';
+import { verificarToken } from './auth.middleware.js';
 
 export const authRouter = Router();
 
@@ -18,3 +20,4 @@ function fijarRolCliente(req: Request, _res: Response, next: NextFunction) {
 
 authRouter.post('/registro', fijarRolCliente, sanitizeUsuarioInput, autoregistroCliente);
 authRouter.post('/login', loguearse); // NO usa el sanitizador (valida directo email y contraseña en el controlador)
+authRouter.get('/me', verificarToken, obtenerPerfilActual);

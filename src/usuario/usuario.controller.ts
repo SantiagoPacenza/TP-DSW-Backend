@@ -11,6 +11,11 @@ import bcrypt from 'bcryptjs';
 import { orm } from '../shared/db/orm.js';
 import { Usuario, RolUsuario } from './usuario.entity.js';
 import { Disciplina } from '../disciplina/disciplina.entity.js';
+import {
+  esEmailValido,
+  esListaDisciplinaIdsValida,
+  validarContrasenia,
+} from '../shared/validaciones.js';
 
 type EstadoClienteMembresia =
   | 'Canceló membresía'
@@ -60,8 +65,7 @@ function sanitizeUsuarioInput(req: Request, res: Response, next: NextFunction) {
     }
   }
 
-  const formatoEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  if (typeof body.email === 'string' && !formatoEmail.test(body.email.trim())) {
+  if (typeof body.email === 'string' && !esEmailValido(body.email)) {
     errores.push('El email no tiene un formato válido');
   }
 
@@ -89,15 +93,20 @@ function sanitizeUsuarioInput(req: Request, res: Response, next: NextFunction) {
     errores.push('La fecha de nacimiento no puede ser en el futuro');
   }
 
+  const errorContrasenia =
+    typeof body.contrasenia === 'string'
+      ? validarContrasenia(body.contrasenia)
+      : null;
+
   if (body.contrasenia === undefined) {
     if (req.method === 'POST') errores.push('La contraseña es obligatoria');
   } else if (typeof body.contrasenia !== 'string') {
     errores.push('La contraseña debe ser un texto');
-  } else if (body.contrasenia.trim() === '') {
+  } else if (errorContrasenia === 'vacia') {
     errores.push('La contraseña no puede estar vacía ni ser solo espacios');
-  } else if (body.contrasenia.length < 8) {
+  } else if (errorContrasenia === 'corta') {
     errores.push('La contraseña debe tener al menos 8 caracteres');
-  } else if (body.contrasenia.length > 72) {
+  } else if (errorContrasenia === 'larga') {
     errores.push('La contraseña no puede tener más de 72 caracteres');
   }
   /*Agregué este último porque el algoritmo de bcrypt tiene un limite de 72byte
@@ -261,14 +270,7 @@ async function actualizarDisciplinas(req: Request, res: Response) {
     const { disciplinaIds } = req.body ?? {};
 
     // Validar que llegue una lista de IDs válidos.
-    if (
-      !Array.isArray(disciplinaIds) ||
-      !disciplinaIds.every(
-        (id: unknown) =>
-          typeof id === 'number' && Number.isInteger(id) && id > 0,
-      ) ||
-      new Set(disciplinaIds).size !== disciplinaIds.length
-    ) {
+    if (!esListaDisciplinaIdsValida(disciplinaIds)) {
       return res.status(400).json({
         message:
           'disciplinaIds debe ser una lista de IDs enteros positivos sin duplicados',

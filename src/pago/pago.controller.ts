@@ -158,6 +158,18 @@ async function add(req: Request, res: Response) {
       });
     }
 
+    const cuotasPendientes = await em.find(
+      Pago,
+      { membresia, fechaPago: null },
+      { limit: 1 },
+    );
+    if (cuotasPendientes.length > 0) {
+      return res.status(409).json({
+        message:
+          'La membresía ya tiene cuotas pendientes; se debe confirmar una cuota existente.',
+      });
+    }
+
     // Obtener el último número de pago de esa membresía.
     const ultimoPago = await em.find(
       Pago,
@@ -243,8 +255,23 @@ async function confirmarPago(req: Request, res: Response) {
       });
     }
 
+    const { metodoPago } = req.body ?? {};
+    if (
+      metodoPago !== undefined &&
+      (typeof metodoPago !== 'string' ||
+        metodoPago.trim().length === 0 ||
+        metodoPago.trim().length > 50)
+    ) {
+      return res.status(400).json({
+        message: 'El método de pago debe tener entre 1 y 50 caracteres',
+      });
+    }
+
     const hoy = hoyISO();
     pago.fechaPago = hoy;
+    if (typeof metodoPago === 'string') {
+      pago.metodoPago = metodoPago.trim();
+    }
 
     // Al confirmar el pago, se habilita la membresía y su vigencia corre desde hoy
     if (pago.membresia.estadoMembresia === EstadoMembresia.PENDIENTE) {
